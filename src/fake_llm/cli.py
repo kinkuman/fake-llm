@@ -27,14 +27,19 @@ def chat(data_dir=None, state_file=None, system_prompt=None, system_file=None, f
     system_text = load_system_prompt(system_prompt, system_file)
     system_messages = [{"role": "system", "content": system_text}] if system_text else []
     print("Enter empty text to quit.")
-    while True:
-        text = input("you > ").rstrip()
-        if not text:
-            break
-        messages = system_messages + [{"role": "user", "content": text}]
-        response = bot.reply(messages, force_system_patterns=force_system_patterns)
-        print("bot > " + response)
-    bot.save()
+    try:
+        while True:
+            text = input("you > ").rstrip()
+            if not text:
+                break
+            messages = system_messages + [{"role": "user", "content": text}]
+            response = bot.reply(messages, force_system_patterns=force_system_patterns)
+            print("bot > " + response)
+    except (KeyboardInterrupt, EOFError):
+        # 中断や入力終端でも、それまでの学習を state.json に残すために保存へ進む。
+        print()
+    finally:
+        bot.save()
 
 
 def load_system_prompt(system_prompt=None, system_file=None):

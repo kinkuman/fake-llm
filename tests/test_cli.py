@@ -1,12 +1,14 @@
 """CLI の補助コマンドと引数補助処理を検証するテスト。"""
 
 import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest.mock import patch
 from pathlib import Path
 
-from fake_llm.cli import load_system_prompt, reset_state, show_state
+from fake_llm.cli import chat, load_system_prompt, reset_state, show_state
 
 
 class CliTest(unittest.TestCase):
@@ -38,6 +40,19 @@ class CliTest(unittest.TestCase):
 
             self.assertEqual(code, 1)
             self.assertIn("state file not found", output.getvalue())
+
+    def test_chat_saves_state_when_interrupted(self):
+        """CTRL+C で中断しても、それまでの学習内容を保存する。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_file = Path(tmpdir) / "state.json"
+            output = io.StringIO()
+
+            with patch("builtins.input", side_effect=["こんにちは", KeyboardInterrupt]), redirect_stdout(output):
+                chat(state_file=state_file)
+
+            data = json.loads(state_file.read_text(encoding="utf-8"))
+
+        self.assertIn("こんにちは", data["dictionary"]["random"])
 
     def test_load_system_prompt_combines_inline_and_file_text(self):
         """chat 入力欄にない system message を CLI 引数から再現できることを確認する。"""
