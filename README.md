@@ -168,6 +168,46 @@ Reset the saved state:
 uv run fake-llm state reset --state-file ./state.json
 ```
 
+## Judgment Engine (optional)
+
+On top of the regex ears and hand-written mood_delta, an optional feature
+strengthens the ears and the heart with small non-speaking models.
+Enable it with `--judgment`.
+
+```bash
+uv sync --extra judgment
+uv run fake-llm serve --judgment
+uv run fake-llm chat --judgment
+```
+
+Models used (auto-downloaded from Hugging Face, all run on CPU):
+
+- `RikkaBotan/NexteraBERTv2-JaEn-tiny-wrime` — measures the emotion of an utterance
+- `RikkaBotan/NexteraBERTv2-JaEn-tiny-toxicity` — measures whether it is aggressive
+- `RikkaBotan/NexteraBERTv2-JaEn-tiny-msmarco-ja` — searches for semantically similar text
+
+When enabled:
+
+- Only utterances that matched no pattern move the mood by measured emotion and
+  aggression (aggressive -2 / positive +2 / negative -1; hand-written pattern
+  mood_delta still wins)
+- A pattern whose regex did not match may still answer, picked from response
+  candidates by semantic similarity (e.g. `^かぎ$` hears 「どこに鍵を隠しやがった」)
+- Random replies are chosen from candidates semantically close to the utterance
+
+Without torch or the models installed, `--judgment` does not error: fake-llm
+just keeps running as the classic rule-based dummy it always was.
+
+Honest weaknesses:
+
+- 「てめえ、どこに鍵を隠しやがった」is missed as aggressive (confidence ~0.5)
+- Self-pity like 「もうだめだ…」can be misread as aggressive
+- Semantic matching is not reliable (it only ranks by similarity; the order slips)
+
+Model licenses: wrime is CC-BY-NC-ND-4.0, msmarco-ja is CC-BY-NC-4.0.
+Personal use is fine; redistribution or commercial use is not, so fine-tune
+from the MIT base model yourself in that case.
+
 ## License
 
 MIT.

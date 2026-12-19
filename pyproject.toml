@@ -12,6 +12,12 @@ dependencies = [
   "janome>=0.5.0",
 ]
 
+[project.optional-dependencies]
+judgment = [
+  "sentence-transformers>=3.0",
+  "transformers>=4.49",
+]
+
 [project.scripts]
 fake-llm = "fake_llm.cli:main"
 

@@ -13,6 +13,8 @@ from pathlib import Path
 
 from janome.tokenizer import Tokenizer
 
+from .semantic import JudgmentEngine
+
 
 DEFAULT_MODEL = "fake-llm"
 TOKENIZER = Tokenizer()
@@ -271,12 +273,21 @@ class Emotion:
         self.mood += value
         self.mood = min(self.mood_max, max(self.mood_min, self.mood))
 
-    def update(self, text, patterns):
-        """一致した pattern の mood_delta を反映し、少し中立へ戻す。"""
+    def update(self, text, patterns, engine=None):
+        """一致した pattern の mood_delta を反映し、少し中立へ戻す。
+
+        どの pattern にも聞こえなかった発話だけは、判定エンジンが
+        聞こえた感情と攻撃性の実測値で mood を動かす。
+        """
         for rule in patterns:
             if rule.match(text):
                 self.adjust(rule.mood_delta)
                 break
+        else:
+            if engine is not None:
+                measured = engine.mood_delta(text)
+                if measured is not None:
+                    self.adjust(measured)
         self.recover()
 
     def recover(self):
@@ -378,17 +389,20 @@ class FakeLLM:
         "random": 0.2,
     }
 
-    def __init__(self, data_dir=None, seed=None, state_file=None):
+    def __init__(self, data_dir=None, seed=None, state_file=None, judgment=False):
         """fake-llm の返答器を作る。
 
         Args:
             data_dir: 任意のカスタム辞書ディレクトリ。
             seed: テストで結果を固定したい時の乱数 seed。
             state_file: Markov 学習状態を保存・復元する JSON ファイル。
+            judgment: JEV 風判定エンジン(耳と心)を有効にするか。torch と
+                NexteraBERTv2 tiny モデルが無い環境では自然に無効化される。
         """
         self.dictionary = Dictionary(data_dir)
         self.emotion = Emotion()
         self.markov = MarkovChain()
+        self.judgment = JudgmentEngine() if judgment else None
         self.history = []
         self.state_file = Path(state_file) if state_file else default_state_file(data_dir)
         self.load()
@@ -403,7 +417,7 @@ class FakeLLM:
         words = tokenize(user_text)
         system_patterns = system_patterns_from_messages(messages)
         active_patterns = system_patterns + self.dictionary.patterns
-        self.emotion.update(user_text, active_patterns)
+        self.emotion.update(user_text, active_patterns, engine=self.judgment)
         response = None
         if force_system_patterns:
             response = self._pattern_response(user_text, system_patterns)
@@ -420,12 +434,12 @@ class FakeLLM:
         if responder == "what":
             return self._what_response(text)
         if responder == "pattern":
-            return self._pattern_response(text, patterns) or self._random_response()
+            return self._pattern_response(text, patterns) or self._random_response(text)
         if responder == "template":
-            return self._template_response(words) or self._random_response()
+            return self._template_response(words) or self._random_response(text)
         if responder == "markov":
-            return self._markov_response(words) or self._random_response()
-        return self._random_response()
+            return self._markov_response(words) or self._random_response(text)
+        return self._random_response(text)
 
     def _select_responder(self):
         """設定された重みに従って responder 名を1つ選ぶ。"""
@@ -438,7 +452,11 @@ class FakeLLM:
         return "random"
 
     def _pattern_response(self, text, patterns=None):
-        """最初に一致した正規表現ルールからランダムに返答を返す。"""
+        """最初に一致した正規表現ルールからランダムに返答を返す。
+
+        正規表現が1つも聞こえなかった時だけ、判定エンジンが
+        返答候補全体から意味的に近いものを探して拾う。
+        """
         active_patterns = patterns if patterns is not None else self.dictionary.patterns
         for rule in active_patterns:
             match = rule.match(text)
@@ -446,10 +464,27 @@ class FakeLLM:
                 response = rule.choose_response(self.emotion.mood)
                 if response:
                     return response.replace("%match%", match.group(0))
+        if self.judgment is not None:
+            phrases = [
+                response["phrase"]
+                for rule in active_patterns
+                for response in rule.responses
+                if is_suitable(response["need"], self.emotion.mood)
+            ]
+            picked = self.judgment.pick_response(text, phrases)
+            if picked is not None:
+                return picked
         return None
 
-    def _random_response(self):
-        """random.txt からランダム返答を返す。"""
+    def _random_response(self, text=None):
+        """random.txt からランダム返答を返す。
+
+        判定エンジン有効時は、発話と意味的に近い候補からの選択になる。
+        """
+        if text is not None and self.judgment is not None:
+            picked = self.judgment.pick_response(text, self.dictionary.random_responses)
+            if picked is not None:
+                return picked
         return random.choice(self.dictionary.random_responses)
 
     def _what_response(self, text):
