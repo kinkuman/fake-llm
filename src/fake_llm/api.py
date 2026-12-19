@@ -152,9 +152,9 @@ def chunk_text(text, size=8):
         yield text[index:index + size]
 
 
-def serve(host="127.0.0.1", port=8000, data_dir=None, state_file=None, quiet=False, force_system_patterns=False):
+def serve(host="127.0.0.1", port=8000, data_dir=None, state_file=None, quiet=False, force_system_patterns=False, judgment=False):
     """ローカル fake-llm HTTP server を起動して待ち受け続ける。"""
-    bot = FakeLLM(data_dir=data_dir, state_file=state_file)
+    bot = FakeLLM(data_dir=data_dir, state_file=state_file, judgment=judgment)
     server = ThreadingHTTPServer((host, port), make_handler(bot, force_system_patterns=force_system_patterns))
     server.quiet = quiet
     print(f"Serving on http://{host}:{port}")
@@ -171,6 +171,7 @@ def main(argv=None):
     parser.add_argument("--state-file")
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--force-system-patterns", action="store_true")
+    parser.add_argument("--judgment", action="store_true")
     args = parser.parse_args(argv)
     serve(
         host=args.host,
@@ -179,4 +180,5 @@ def main(argv=None):
         state_file=args.state_file,
         quiet=args.quiet,
         force_system_patterns=args.force_system_patterns,
+        judgment=args.judgment,
     )

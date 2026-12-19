@@ -149,6 +149,44 @@ uv run fake-llm state show --state-file ./state.json
 uv run fake-llm state reset --state-file ./state.json
 ```
 
+## 判定エンジン(任意機能)
+
+正規表現の耳と手書きの mood_delta に加えて、喋らない小型モデルで
+「耳」と「心」を強化する任意機能があります。`--judgment` で有効化します。
+
+```bash
+uv sync --extra judgment
+uv run fake-llm serve --judgment
+uv run fake-llm chat --judgment
+```
+
+使うモデル(Hugging Face から自動取得、すべて CPU で動きます):
+
+- `RikkaBotan/NexteraBERTv2-JaEn-tiny-wrime` — 発話の感情を測る
+- `RikkaBotan/NexteraBERTv2-JaEn-tiny-toxicity` — 攻撃的かを測る
+- `RikkaBotan/NexteraBERTv2-JaEn-tiny-msmarco-ja` — 意味で近い文を検索する
+
+有効化すると:
+
+- pattern が1つも聞こえなかった発話だけ、感情と攻撃性の実測値で mood が動きます
+  (攻撃的 -2 / ポジティブ +2 / ネガティブ -1。pattern の手書き mood_delta が優先)
+- pattern の正規表現に一致しなくても、返答候補から意味的に近いものを探して
+  返すことがあります(例: `^かぎ$` が「どこに鍵を隠しやがった」に聞こえる)
+- random 返答も、発話と意味的に近い候補からの選択になります
+
+torch やモデルが無い環境では `--judgment` を付けてもエラーにならず、
+従来どおりの人工無能としてそのまま動きます。
+
+正直な弱点:
+
+- 「てめえ、どこに鍵を隠しやがった」は攻撃的と見逃されます(確信度 0.5 前後)
+- 自虐の「もうだめだ…」は攻撃的に誤爆することがあります
+- 意味検索の一致は確実ではありません(近い順に並ぶだけで順位はズレます)
+
+モデルのライセンスは wrime が CC-BY-NC-ND-4.0、msmarco-ja が CC-BY-NC-4.0 です。
+個人利用は問題ありませんが、再配布や商用組み込みには使えないライセンスなので、
+その場合は base(MIT) から自前で調整してください。
+
 ## License
 
 MIT.

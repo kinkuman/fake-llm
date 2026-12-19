@@ -21,9 +21,9 @@ from .bot import (
 )
 
 
-def chat(data_dir=None, state_file=None, system_prompt=None, system_file=None, force_system_patterns=False):
+def chat(data_dir=None, state_file=None, system_prompt=None, system_file=None, force_system_patterns=False, judgment=False):
     """簡単な terminal chat loop を開始する。"""
-    bot = FakeLLM(data_dir=data_dir, state_file=state_file)
+    bot = FakeLLM(data_dir=data_dir, state_file=state_file, judgment=judgment)
     system_text = load_system_prompt(system_prompt, system_file)
     system_messages = [{"role": "system", "content": system_text}] if system_text else []
     print("Enter empty text to quit.")
@@ -122,6 +122,8 @@ def main(argv=None):
     chat_parser.add_argument("--system-prompt")
     chat_parser.add_argument("--system-file")
     chat_parser.add_argument("--force-system-patterns", action="store_true")
+    chat_parser.add_argument("--judgment", action="store_true",
+                             help="enable the JEV-style judgment engine (optional deps)")
 
     serve_parser = subparsers.add_parser("serve", help="start the compatible HTTP API")
     serve_parser.add_argument("--host", default="127.0.0.1")
@@ -130,6 +132,8 @@ def main(argv=None):
     serve_parser.add_argument("--state-file")
     serve_parser.add_argument("--quiet", action="store_true")
     serve_parser.add_argument("--force-system-patterns", action="store_true")
+    serve_parser.add_argument("--judgment", action="store_true",
+                              help="enable the JEV-style judgment engine (optional deps)")
 
     state_parser = subparsers.add_parser("state", help="inspect or reset saved state")
     state_subparsers = state_parser.add_subparsers(dest="state_command")
@@ -151,6 +155,7 @@ def main(argv=None):
             state_file=args.state_file,
             quiet=args.quiet,
             force_system_patterns=args.force_system_patterns,
+            judgment=args.judgment,
         )
     elif args.command == "state" and args.state_command == "show":
         return show_state(data_dir=args.data_dir, state_file=args.state_file)
@@ -166,5 +171,6 @@ def main(argv=None):
             system_prompt=getattr(args, "system_prompt", None),
             system_file=getattr(args, "system_file", None),
             force_system_patterns=getattr(args, "force_system_patterns", False),
+            judgment=getattr(args, "judgment", False),
         )
     return 0
